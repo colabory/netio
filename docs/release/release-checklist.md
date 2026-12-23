@@ -20,7 +20,7 @@ bash tools/wsl_build.sh tsan     # 69 套件（TSAN）
 python3 tools/dependency_check.py
 python3 tools/gen_metrics.py --strict   # 30/30 指标接线
 bash tools/format_check.sh && bash tools/tidy_check.sh
-python3 tools/abi_check.py --check --libs-dir build/bench   # 10 库 785 个 netio:: 符号
+python3 tools/abi_check.py --check --libs-dir build/bench   # 10 库 696 个 netio:: 符号
 # 可选构建：TLS（-DNETIO_WITH_TLS=ON：unit.tls_transport 13 用例 + it.net_server_tls 3 用例）、
 #           ZLIB（-DNETIO_WITH_ZLIB=ON：WebSocket 3 套件）、动态插件（-DNETIO_ENABLE_DYN_PLUGIN=ON）
 bash tools/wsl_build.sh bench

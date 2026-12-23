@@ -139,6 +139,7 @@ void RunTimerSchedulerContract() {
     s.Cancel(id.value());
     EXPECT_TRUE(s.empty());
     EXPECT_TRUE(s.PopExpired(TimerAt(1000)).empty());
+    EXPECT_EQ(fired, 0);  // 已取消的周期定时器不再触发
   }
 
   // 9) 取消未知 id 为空操作

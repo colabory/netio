@@ -11,9 +11,9 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Dependency direction check
         run: python3 tools/dependency_check.py
       - name: Metrics name coverage (strict)
@@ -33,13 +33,13 @@ jobs:
         run: bash tools/tidy_check.sh
 
   build-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         compiler: [g++, clang++]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Setup
         run: |
           sudo apt-get update
@@ -49,12 +49,21 @@ jobs:
       - name: Build
         run: cmake --build --preset dev
       - name: Test
-        run: ctest --preset dev --output-on-failure
+        run: |
+          set +e
+          ctest --preset dev --output-on-failure 2>&1 | tee /tmp/ctest.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            grep -E "Failed|\*\*\*|errors while running" /tmp/ctest.log | head -n 8 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit "$rc"
+          fi
 
   optional-builds:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Setup
         run: |
           sudo apt-get update
@@ -83,9 +92,9 @@ jobs:
           ctest --test-dir build/dyn -R dynamic_plugin --output-on-failure
 
   tsan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Setup
         run: |
           sudo apt-get update
@@ -100,9 +109,9 @@ jobs:
           TSAN_OPTIONS: halt_on_error=1
 
   docs:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Setup
         run: |
           sudo apt-get update
@@ -116,10 +125,10 @@ jobs:
   # 本地等价门禁：bash tools/ci_local.sh（不依赖 GitHub Actions 环境）。
 
   bench:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     continue-on-error: true  # 共享 runner 抖动大：基准回归作为提示而非硬门禁
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Setup
         run: |
           sudo apt-get update

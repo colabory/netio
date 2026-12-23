@@ -274,7 +274,7 @@ TEST(AsyncReplyTest, WebSocketServerPushViaConnectionHandle) {
       if (client.rx.size() < 2 + len) {
         return false;
       }
-      *opcode = static_cast<std::uint8_t>(client.rx[0] & 0x0Fu);
+      *opcode = static_cast<std::uint8_t>(static_cast<unsigned>(client.rx[0]) & 0x0Fu);
       payload->assign(client.rx, 2, len);
       client.rx.erase(0, 2 + len);
       return true;

@@ -286,6 +286,7 @@ if(NETIO_BUILD_TESTS)
     target_link_libraries(netio_dynamic_plugin_test PRIVATE netio_plugin ${NETIO_GTEST_LIBS} netio_options)
     if(NETIO_ENABLE_DYN_PLUGIN)
       add_subdirectory(tests/dyn_plugin)
+      add_dependencies(netio_dynamic_plugin_test netio_test_dyn_plugin)
       target_compile_definitions(netio_dynamic_plugin_test PRIVATE
         NETIO_TEST_DYN_PLUGIN_PATH="$<TARGET_FILE:netio_test_dyn_plugin>")
     endif()

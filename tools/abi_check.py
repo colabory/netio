@@ -40,7 +40,14 @@ netio_PREFIXES = (
 
 
 def _is_netio_symbol(name: str) -> bool:
-    return name.startswith(netio_PREFIXES)
+    if not name.startswith(netio_PREFIXES):
+        return False
+    # 编译器/优化相关的非公开符号不纳入 ABI 基线（不同 GCC 版本内联/clone 策略不同）：
+    #  - lambda 闭包类型及其运算符/typeinfo（如 `...::{lambda(...)#1}::operator()`）；
+    #  - `typeinfo name for` 为 RTTI 字符串变量，不是可链接 API。
+    if "{lambda" in name or name.startswith("typeinfo name for "):
+        return False
+    return True
 
 
 def collect_symbols(libs_dir: Path, libs: list[str]) -> dict[str, list[str]]:
