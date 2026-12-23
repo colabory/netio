@@ -1,0 +1,25 @@
+# Build
+build/
+out/
+cmake-build-*/
+
+# IDE
+.idea/
+.vscode/
+*.user
+compile_commands.json
+
+# Test / coverage
+*.gcda
+*.gcno
+Testing/
+
+# Python
+__pycache__/
+*.pyc
+
+# Local
+.remember/
+
+# Generated API docs (tools/gen_api_docs.sh)
+docs/api/

@@ -1,0 +1,56 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "netio",
+      "version": "1.0.0",
+      "description": "High-performance C++ network programming framework"
+    },
+    "properties": [
+      {
+        "name": "netio:runtime_third_party_deps",
+        "value": "openssl"
+      },
+      {
+        "name": "netio:third_party_include_tops",
+        "value": "gtest, openssl"
+      },
+      {
+        "name": "netio:toolchain:g++",
+        "value": "unavailable"
+      },
+      {
+        "name": "netio:toolchain:cmake",
+        "value": "unavailable"
+      },
+      {
+        "name": "netio:toolchain:ninja",
+        "value": "unavailable"
+      }
+    ],
+    "licenses": [
+      {
+        "expression": "Apache-2.0"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "gtest",
+      "purl": "pkg:conda/gtest@1.11.0",
+      "license": "BSD-3-Clause",
+      "scope": "test"
+    },
+    {
+      "type": "library",
+      "name": "openssl",
+      "purl": "pkg:generic/openssl",
+      "license": "Apache-2.0",
+      "scope": "optional"
+    }
+  ]
+}

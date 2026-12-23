@@ -1,0 +1,138 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependency direction check
+        run: python3 tools/dependency_check.py
+      - name: Metrics name coverage (strict)
+        run: python3 tools/gen_metrics.py --strict
+      - name: Install clang tools (pip wheels)
+        run: |
+          python3 -m pip install --user clang-format==18.1.8 clang-tidy==18.1.8
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: clang-format check
+        run: bash tools/format_check.sh
+      - name: Configure for clang-tidy (compile_commands)
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          cmake --preset dev -DNETIO_BUILD_TESTS=OFF -DNETIO_BUILD_EXAMPLES=OFF
+          cmake --build --preset dev
+      - name: clang-tidy (warnings as errors)
+        run: bash tools/tidy_check.sh
+
+  build-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtest-dev
+      - name: Configure
+        run: cmake --preset dev -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}
+      - name: Build
+        run: cmake --build --preset dev
+      - name: Test
+        run: ctest --preset dev --output-on-failure
+
+  optional-builds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtest-dev libssl-dev zlib1g-dev
+      - name: TLS (SNI/ALPN/mTLS) tests
+        run: |
+          cmake -S . -B build/tls -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNETIO_WITH_TLS=ON \
+            -DNETIO_ENABLE_SANITIZERS=ON -DNETIO_BUILD_TESTS=ON -DNETIO_BUILD_EXAMPLES=OFF \
+            -DNETIO_WERROR=ON
+          cmake --build build/tls --target netio_tls_transport_test netio_net_server_tls_test
+          ctest --test-dir build/tls -R tls --output-on-failure
+      - name: ZLIB (WebSocket permessage-deflate) tests
+        run: |
+          cmake -S . -B build/zlib -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNETIO_WITH_ZLIB=ON \
+            -DNETIO_ENABLE_SANITIZERS=ON -DNETIO_BUILD_TESTS=ON -DNETIO_BUILD_EXAMPLES=OFF \
+            -DNETIO_WERROR=ON
+          cmake --build build/zlib --target netio_websocket_codec_test netio_websocket_echo_test \
+            netio_websocket_client_test
+          ctest --test-dir build/zlib -R websocket --output-on-failure
+      - name: Dynamic plugin test
+        run: |
+          cmake -S . -B build/dyn -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNETIO_ENABLE_DYN_PLUGIN=ON \
+            -DNETIO_ENABLE_SANITIZERS=ON -DNETIO_BUILD_TESTS=ON -DNETIO_BUILD_EXAMPLES=OFF \
+            -DNETIO_WERROR=ON
+          cmake --build build/dyn --target netio_dynamic_plugin_test
+          ctest --test-dir build/dyn -R dynamic_plugin --output-on-failure
+
+  tsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtest-dev
+      - name: Configure
+        run: cmake --preset tsan
+      - name: Build
+        run: cmake --build --preset tsan
+      - name: Test
+        run: ctest --preset tsan --output-on-failure
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y doxygen
+      - name: Build API docs (Doxygen)
+        run: bash tools/gen_api_docs.sh
+      - name: Verify output
+        run: test -f docs/api/html/index.html
+
+  # Fuzz / 浸泡 / 风暴：见 .github/workflows/nightly.yml
+  # 本地等价门禁：bash tools/ci_local.sh（不依赖 GitHub Actions 环境）。
+
+  bench:
+    runs-on: ubuntu-latest
+    continue-on-error: true  # 共享 runner 抖动大：基准回归作为提示而非硬门禁
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+      - name: Configure
+        run: cmake --preset bench
+      - name: Build
+        run: cmake --build --preset bench
+      - name: ABI symbol check (against docs/release/abi_baseline.json)
+        run: python3 tools/abi_check.py --check --libs-dir build/bench
+      - name: Run bench_echo
+        run: |
+          ./build/bench/benchmarks/bench_echo --connections 16 --message-size 64 \
+            --duration 2 --report /tmp/echo.json
+      - name: Compare with baseline
+        run: python3 tools/bench_compare.py /tmp/echo.json benchmarks/baseline.json

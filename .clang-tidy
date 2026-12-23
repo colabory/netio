@@ -1,0 +1,56 @@
+# 风格类检查在通配启用后逐项关闭（与项目既有风格或对外 C ABI 约定冲突）。
+Checks: >
+  -*,
+  bugprone-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -modernize-use-trailing-return-type,
+  -modernize-avoid-c-arrays,
+  -modernize-use-nodiscard,
+  -modernize-return-braced-init-list,
+  -modernize-use-auto,
+  -modernize-loop-convert,
+  -modernize-use-using,
+  -modernize-redundant-void-arg,
+  -modernize-pass-by-value,
+  -modernize-deprecated-headers,
+  -modernize-concat-nested-namespaces,
+  -performance-enum-size,
+  -readability-uppercase-literal-suffix,
+  -readability-identifier-naming,
+  -readability-qualified-auto,
+  -readability-make-member-function-const,
+  -readability-convert-member-functions-to-static,
+  -readability-container-data-pointer,
+  -readability-magic-numbers,
+  -readability-identifier-length,
+  -readability-function-cognitive-complexity,
+  -bugprone-easily-swappable-parameters
+WarningsAsErrors: ''
+HeaderFilterRegex: 'include/netio/.*'
+FormatStyle: file
+CheckOptions:
+  - key: readability-identifier-naming.ClassCase
+    value: CamelCase
+  - key: readability-identifier-naming.StructCase
+    value: CamelCase
+  - key: readability-identifier-naming.EnumCase
+    value: CamelCase
+  - key: readability-identifier-naming.EnumConstantCase
+    value: CamelCase
+  - key: readability-identifier-naming.ConstantCase
+    value: CamelCase
+  # 函数/方法/常量使用项目既有约定（snake_case 与 CamelCase 混用、k 前缀常量），不做大小写命名强制。
+  - key: readability-identifier-naming.FunctionCase
+    value: aNy_CasE
+  - key: readability-identifier-naming.MethodCase
+    value: aNy_CasE
+  - key: readability-identifier-naming.ConstantCase
+    value: aNy_CasE
+  - key: readability-identifier-naming.EnumConstantCase
+    value: aNy_CasE
+  - key: readability-identifier-naming.MemberCase
+    value: lower_case
+  - key: readability-identifier-naming.PrivateMemberSuffix
+    value: _

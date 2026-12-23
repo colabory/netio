@@ -1,0 +1,10 @@
+NetIO
+Copyright 2026 NetIO contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Optional build components (disabled by default) depend on:
+- OpenSSL 3 (Apache-2.0) when built with -DNETIO_WITH_TLS=ON
+- zlib (zlib License) when built with -DNETIO_WITH_ZLIB=ON
+
+Test targets use GoogleTest (BSD-3-Clause), not linked into installed libraries.

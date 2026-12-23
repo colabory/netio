@@ -1,0 +1,102 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "dev",
+      "displayName": "Dev (Debug + ASAN/UBSAN + tests)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "NETIO_BUILD_TESTS": "ON",
+        "NETIO_BUILD_EXAMPLES": "ON",
+        "NETIO_ENABLE_SANITIZERS": "ON",
+        "NETIO_ENABLE_ASSERTS": "ON",
+        "NETIO_WERROR": "ON"
+      }
+    },
+    {
+      "name": "tsan",
+      "displayName": "ThreadSanitizer",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "NETIO_BUILD_TESTS": "ON",
+        "NETIO_BUILD_EXAMPLES": "OFF",
+        "NETIO_ENABLE_TSAN": "ON",
+        "NETIO_ENABLE_ASSERTS": "ON"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "NETIO_BUILD_TESTS": "ON",
+        "NETIO_BUILD_EXAMPLES": "ON",
+        "NETIO_ENABLE_ASSERTS": "OFF"
+      }
+    },
+    {
+      "name": "fuzz",
+      "displayName": "Fuzz (Clang + libFuzzer)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "NETIO_BUILD_TESTS": "OFF",
+        "NETIO_BUILD_EXAMPLES": "OFF",
+        "NETIO_ENABLE_FUZZ": "ON",
+        "NETIO_ENABLE_ASSERTS": "ON",
+        "CMAKE_CXX_FLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer"
+      }
+    },
+    {
+      "name": "bench",
+      "displayName": "Benchmarks (O3)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "NETIO_BUILD_TESTS": "OFF",
+        "NETIO_BUILD_EXAMPLES": "OFF",
+        "NETIO_BUILD_BENCHMARKS": "ON",
+        "NETIO_ENABLE_ASSERTS": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev", "configurePreset": "dev" },
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "fuzz", "configurePreset": "fuzz" },
+    { "name": "bench", "configurePreset": "bench" }
+  ],
+  "testPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}
