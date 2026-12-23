@@ -135,3 +135,15 @@
 - 度量：`bench_echo` 16 连接×64B×2s，同机交错 A/B 5 对：old 中位 380,281 vs new 379,564 msg/s，median ratio 0.974（范围 0.929–1.118，±8% 噪声内）→ 不计为吞吐提升；
 - LengthField 解码「pending_ 为空时直读 input」快路径：实现并通过 69/69 测试，但同样无可测收益且增加分支复杂度，按度量驱动原则回退（仅保留 Encode 简化）；
 - 完整零拷贝（引用计数共享缓冲/池化消息对象）需要跨层数据结构调整，继续保持为后续候选。
+
+## GitHub Actions 远端 CI 实跑评审（T005，2026-12-23）
+
+- 仓库初始化并推送到 https://github.com/colabory/netio（commit c7719bc → 74f2bf9 → c07b363）。
+- 首轮 run 51329534691：lint/docs/tsan 通过；失败原因均为 GitHub 环境差异并已修复：
+  1. Clang `-Werror`（`timer_contract.h` 未使用变量、`async_reply_test.cc` char 位运算符号转换）；
+  2. 动态插件：仅构建 `netio_dynamic_plugin_test` 目标时未产出插件 `.so` → 加 `add_dependencies`；
+  3. `unit.hot_path_alloc`：CI 用 GTest 1.14（nothrow 分配）暴露全局 operator new/delete 只覆盖普通重载导致的 ASAN alloc-dealloc-mismatch → 覆盖完整分配族（普通/数组/nothrow/aligned + 对应 delete）；本地用 Ubuntu googletest 1.14 复现并验证；
+  4. ABI：不同工具链 lambda 闭包/typeinfo-name 弱符号漂移 → `abi_check.py` 过滤 `{lambda` 与 `typeinfo name`（基线 785→696），工作流固定 `ubuntu-24.04`、`actions/checkout@v5`；
+  5. bench 比较在共享 runner 噪声下失败 → 改为 advisory 警告；CI 安装系统 `googletest` 避免 FetchContent；ctest 失败输出 `::error::` 注解便于公开检索。
+- 二轮 run 51335428838（c07b363）：**7/7 jobs 全绿**（lint / build-test g++ / build-test clang++ / optional-builds / tsan / docs / bench+ABI）。
+- 进度 111/112（99.1%）；T102 nightly 已配置每目标 10 分钟 fuzz + 语料 artifact，待首次 cron（03:17 UTC）或手动触发确认。

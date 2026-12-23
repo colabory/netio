@@ -108,7 +108,7 @@ client.Disconnect();
 
 ## 进度与已知边界
 
-进度以 [`specs/001-netio-core/tasks.md`](specs/001-netio-core/tasks.md) 为准（逐条勾选并标注未做项）：**110 / 112 条已完成（98.2%）**；另有协议族补全任务 **T201–T226 全部完成**（UDP / TLS-in-SDK / HTTP/1.1 / WebSocket / RPC + 统一 Handler + P0/P1/P2 加固与收尾，详见 `tasks.md` 附录）。剩余 2 条均为远程 CI 环境（T005/T102）；协议边界补齐 **T228–T231 全部完成**（RPC 流式 / HTTP 客户端重试重定向 / TLS 热加载与会话复用 / mTLS·ALPN 示例与集成测试）。尚未完成的主要部分：
+进度以 [`specs/001-netio-core/tasks.md`](specs/001-netio-core/tasks.md) 为准（逐条勾选并标注未做项）：**111 / 112 条已完成（99.1%）**；另有协议族补全任务 **T201–T226 全部完成**（UDP / TLS-in-SDK / HTTP/1.1 / WebSocket / RPC + 统一 Handler + P0/P1/P2 加固与收尾，详见 `tasks.md` 附录）。剩余 1 条为 nightly 首次调度实跑（T102；T005 GitHub Actions CI 已远端实跑 7/7 jobs 全绿）；协议边界补齐 **T228–T231 全部完成**（RPC 流式 / HTTP 客户端重试重定向 / TLS 热加载与会话复用 / mTLS·ALPN 示例与集成测试）。尚未完成的主要部分：
 
 - 基准已覆盖 P99 延迟分布（单连接顺序 RTT）、热路径零分配断言（`unit.hot_path_alloc`）、10 万并发空闲连接建立与内存、10 万连接长时 soak（`bench_soak`：RSS/fd 稳定 + 子集回显延迟采样；`--mode throughput` 10 万活跃连接回显 417k msg/s / 25.5 MB/s（单驱动、10s）与 1.25M msg/s / 76.5 MB/s（8 驱动+4 IO 线程、570s，0 错误；14 核 WSL 同进程回环）；火焰图已覆盖 TCP 回显/UDP/10k 吞吐 3 个负载——热点集中在 `HandleRead→Pipeline::Feed→SendMessage→SendOnLoop`；已移除 `Pipeline::Encode` 临时缓冲（A/B 噪声内，代码简化），完整 Pipeline 零拷贝（共享缓冲/池化消息）仍为后续候选；100k 吞吐为 14 逻辑核同进程回环）；WriteQueue 块复用与 UDP `BufferMessage`（BufferPool 载荷）已落地；Fuzz libFuzzer 已实跑（T049，Clang 18.1.3，3 目标各 120s：HTTP/WS/RPC 共 5,970 万次执行、0 crash）；`TimerWheel` 分层时间轮（T022）已提供并与最小堆共用契约测试（EventLoop 默认仍为最小堆，可按需替换）
 - Tracing 覆盖连接打开、入站读回调、关闭回调，以及 `EventLoop::Post`/`ThreadPool::Submit`/`Strand::Post` 跨线程传播；出站写继承当前作用域；插件动态 `dlopen` 路径默认关闭，已用 `-DNETIO_ENABLE_DYN_PLUGIN=ON` 独立构建实测（注意：动态插件的 Codec 实例须在 `UnloadAll` 前销毁）

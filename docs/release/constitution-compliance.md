@@ -19,7 +19,7 @@
 
 - 满足（✅）：全部十条（第一、四、八、九条较 v0.1.0 已补齐为实测/自动化门禁）。
 - 仍需外部环境或维护者决定的开放项（不违约，已登记）：
-  1. GitHub Actions 远端实跑（T005/T102）——无远端仓库（libFuzzer T049 已在本地 Clang 18.1.3 实跑）；
+  1. ~~GitHub Actions 远端实跑~~ ✅ 2026-12-23：T005 `ci` 工作流 7/7 jobs 全绿（https://github.com/colabory/netio，run 51335428838）；T102 nightly（3×10 分钟 fuzz + 语料 artifact）待首次调度实跑；
   2. ~~Doxygen 本地生成~~ ✅ 2026-12-23 已用 doxygen 1.18.0 本地生成 `docs/api/html`（687 文件，0 错误，3 条良性英文/中文 markdown `<tt>` 警告）；
   3. ~~对外许可证声明与 `LICENSE` 文件~~ ✅ 2026-12-23：Apache-2.0（`LICENSE`/`NOTICE`/SBOM，见 `dependency-policy.md`）；
   4. 性能测量边界：100k 吞吐/火焰图在 14 逻辑核 WSL 同进程回环采集（非 16 核独立客户端进程；火焰图样本量有限、仅 3 个负载）。

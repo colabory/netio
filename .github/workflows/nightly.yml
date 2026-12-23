@@ -31,7 +31,7 @@ jobs:
 
   libfuzzer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Setup (Clang + libFuzzer)
@@ -42,12 +42,19 @@ jobs:
         run: cmake --preset fuzz
       - name: Build fuzz targets
         run: cmake --build --preset fuzz
-      - name: Run fuzz targets against seed corpora (T049)
+      - name: Run fuzz targets against seed corpora (T049/T102, 10min each)
         run: |
           for t in http websocket rpc; do
-            ./build/fuzz/fuzz_$t -max_total_time=60 -rss_limit_mb=2048 \
+            ./build/fuzz/fuzz_$t -max_total_time=600 -rss_limit_mb=2048 \
               tests/fuzz/corpus/$t || exit 1
           done
+      - name: Archive fuzz corpora
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-corpus-${{ github.run_id }}
+          path: tests/fuzz/corpus
+          retention-days: 14
 
   soak:
     runs-on: ubuntu-24.04
