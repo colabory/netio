@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -34,19 +35,72 @@ class AllocCountScope {
 
 }  // namespace
 
-void* operator new(std::size_t n) {
+// 覆盖完整的全局分配族（普通/new[]/nothrow/aligned 及对应 delete）：GoogleTest 1.14 等
+// 依赖会以 nothrow 形式分配，若仅覆盖普通 operator new 会与替换后的 delete 混用分配器
+// （ASAN 报 alloc-dealloc-mismatch）。
+static void* AllocateRaw(std::size_t n, std::align_val_t alignment) {
   if (g_counting) {
     g_alloc_count.fetch_add(1, std::memory_order_relaxed);
   }
-  void* p = std::malloc(n == 0 ? 1 : n);
-  if (p == nullptr) {
+  const std::size_t al = static_cast<std::size_t>(alignment);
+  if (al <= alignof(std::max_align_t)) {
+    void* p = std::malloc(n == 0 ? 1 : n);
+    if (p == nullptr) {
+      throw std::bad_alloc();
+    }
+    return p;
+  }
+  const std::size_t a = al < sizeof(void*) ? sizeof(void*) : al;
+  const std::size_t bytes = ((n == 0 ? 1 : n) + a - 1) / a * a;
+  void* p = nullptr;
+  if (::posix_memalign(&p, a, bytes) != 0 || p == nullptr) {
     throw std::bad_alloc();
   }
   return p;
 }
 
+void* operator new(std::size_t n) {
+  return AllocateRaw(n, std::align_val_t{alignof(std::max_align_t)});
+}
+
 void* operator new[](std::size_t n) {
   return ::operator new(n);
+}
+
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept {
+  try {
+    return ::operator new(n);
+  } catch (...) {
+    return nullptr;
+  }
+}
+
+void* operator new[](std::size_t n, const std::nothrow_t&) noexcept {
+  return ::operator new(n, std::nothrow);
+}
+
+void* operator new(std::size_t n, std::align_val_t al) {
+  return AllocateRaw(n, al);
+}
+
+void* operator new[](std::size_t n, std::align_val_t al) {
+  return AllocateRaw(n, al);
+}
+
+void* operator new(std::size_t n, std::align_val_t al, const std::nothrow_t&) noexcept {
+  try {
+    return AllocateRaw(n, al);
+  } catch (...) {
+    return nullptr;
+  }
+}
+
+void* operator new[](std::size_t n, std::align_val_t al, const std::nothrow_t&) noexcept {
+  try {
+    return AllocateRaw(n, al);
+  } catch (...) {
+    return nullptr;
+  }
 }
 
 void operator delete(void* p) noexcept {
@@ -59,6 +113,18 @@ void operator delete(void* p, std::size_t) noexcept {
   std::free(p);
 }
 void operator delete[](void* p, std::size_t) noexcept {
+  std::free(p);
+}
+void operator delete(void* p, std::align_val_t) noexcept {
+  std::free(p);
+}
+void operator delete[](void* p, std::align_val_t) noexcept {
+  std::free(p);
+}
+void operator delete(void* p, std::size_t, std::align_val_t) noexcept {
+  std::free(p);
+}
+void operator delete[](void* p, std::size_t, std::align_val_t) noexcept {
   std::free(p);
 }
 

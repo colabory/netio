@@ -13,7 +13,7 @@ jobs:
       - name: Setup
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build
+          sudo apt-get install -y ninja-build googletest
       - name: Configure and build
         run: |
           cmake --preset dev
@@ -56,7 +56,7 @@ jobs:
       - name: Setup
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build
+          sudo apt-get install -y ninja-build googletest
       - name: Configure and build
         run: |
           cmake --preset dev
