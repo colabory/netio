@@ -2,11 +2,13 @@
 //   handshake  ：回环 TCP 上新会话 TLS 握手速率（TlsTransport 直接驱动，单线程 EventLoop）。
 //   resume     ：会话恢复握手速率（先建连完成一次握手促使 NewSessionTicket 缓存，再测量
 //                SSL_session_reused 的恢复握手；客户端/服务端两侧均校验 reused）。
+//   reload     ：证书热加载与新连接/存量连接：保持一条长连接并周期调用
+//                TlsContext::ReloadCertificates，同时测量新连接握手速率并验证存量连接回显不中断。
 //   throughput ：Connection + TlsTransport 回显吞吐（同一 EventLoop 内客户端/服务端连接对，
 //                64B 帧滑动窗口，对比 bench_echo 的明文 TCP 吞吐）。
 // 仅用于本机测试证书（tests/support/tls/*.pem）。
-// 用法：bench_tls [--mode handshake|resume|throughput|all] [--hs-iters N] [--resume-iters N]
-//                [--duration SEC]
+// 用法：bench_tls [--mode handshake|resume|reload|throughput|all] [--hs-iters N]
+//                [--resume-iters N] [--reload-iters N] [--reload-every K] [--duration SEC]
 //                [--frame-size S] [--window W] [--report out.json]
 #include <chrono>
 #include <cstdio>
@@ -35,6 +37,8 @@ struct Args {
   std::string mode = "all";
   int hs_iters = 300;
   int resume_iters = 300;
+  int reload_iters = 200;
+  int reload_every = 25;
   int duration_sec = 2;
   int frame_size = 64;
   int window = 16;
@@ -50,6 +54,10 @@ Args ParseArgs(int argc, char** argv) {
       a.hs_iters = std::atoi(argv[++i]);
     } else if (std::strcmp(argv[i], "--resume-iters") == 0 && i + 1 < argc) {
       a.resume_iters = std::atoi(argv[++i]);
+    } else if (std::strcmp(argv[i], "--reload-iters") == 0 && i + 1 < argc) {
+      a.reload_iters = std::atoi(argv[++i]);
+    } else if (std::strcmp(argv[i], "--reload-every") == 0 && i + 1 < argc) {
+      a.reload_every = std::atoi(argv[++i]);
     } else if (std::strcmp(argv[i], "--duration") == 0 && i + 1 < argc) {
       a.duration_sec = std::atoi(argv[++i]);
     } else if (std::strcmp(argv[i], "--frame-size") == 0 && i + 1 < argc) {
@@ -65,6 +73,12 @@ Args ParseArgs(int argc, char** argv) {
   }
   if (a.resume_iters < 1) {
     a.resume_iters = 1;
+  }
+  if (a.reload_iters < 1) {
+    a.reload_iters = 1;
+  }
+  if (a.reload_every < 1) {
+    a.reload_every = 1;
   }
   if (a.duration_sec < 1) {
     a.duration_sec = 1;
@@ -276,6 +290,11 @@ int main(int argc, char** argv) {
   double resumed_per_sec = 0;
   double resume_avg_ms = 0;
   int resumed_count = 0;
+  double reload_per_sec = 0;
+  double reload_avg_ms = 0;
+  int reload_count = 0;
+  int reload_echoes_ok = 0;
+  bool reload_ok = true;
   double msgs_per_sec = 0;
   double mb_per_sec = 0;
   bool hs_ok = true;
@@ -353,6 +372,104 @@ int main(int argc, char** argv) {
             resume_avg_ms, resumed_per_sec);
       }
     }
+  }
+
+  // ---- 证书热加载 + 存量连接回显 + 新连接握手 ----
+  if (args.mode == "reload" || args.mode == "all") {
+    EventLoop loop;
+    // 存量长连接：建立后在整个热加载过程中保持并用回显验证数据通路不中断。
+    auto pair = MakeConnectedTcpPair();
+    if (!pair.ok()) {
+      std::fprintf(stderr, "bench_tls: reload pair failed\n");
+      return 1;
+    }
+    auto server_tls = TlsTransport::Create(
+        server_ctx, std::make_unique<TcpTransport>(&loop, std::move(pair.value().second)), true);
+    auto client_tls = TlsTransport::Create(
+        client_ctx, std::make_unique<TcpTransport>(&loop, std::move(pair.value().first)), false);
+    if (!server_tls.ok() || !client_tls.ok()) {
+      std::fprintf(stderr, "bench_tls: reload tls create failed\n");
+      return 1;
+    }
+    auto* server = server_tls.value().get();
+    auto* client = client_tls.value().get();
+    server->EnableReading();
+    client->EnableReading();
+    bool open = false;
+    for (int i = 0; i < 100000; ++i) {
+      const auto ss = server->handshake_state();
+      const auto cs = client->handshake_state();
+      if (ss == TlsTransport::HandshakeState::kOpen && cs == TlsTransport::HandshakeState::kOpen) {
+        open = true;
+        break;
+      }
+      if (ss == TlsTransport::HandshakeState::kFailed ||
+          cs == TlsTransport::HandshakeState::kFailed) {
+        break;
+      }
+      PumpOnce(loop);
+    }
+    if (!open) {
+      std::fprintf(stderr, "bench_tls: reload long-lived handshake failed\n");
+      return 1;
+    }
+    const auto echo_once = [&]() -> bool {
+      const BufferView msg("ab", 2);
+      if (!client->WriteSome(&msg, 1).ok()) {
+        return false;
+      }
+      char buf[16] = {};
+      for (int i = 0; i < 2000; ++i) {
+        const auto r = server->ReadSome(buf, sizeof(buf));
+        if (r.ok() && r.value() == 2) {
+          return true;
+        }
+        if (!r.ok() && r.error().code != ErrorCode::kWouldBlock) {
+          return false;
+        }
+        PumpOnce(loop);
+      }
+      return false;
+    };
+    int ok_count = 0;
+    int reloads = 0;
+    int echoes_ok = 0;
+    const auto begin = std::chrono::steady_clock::now();
+    for (int i = 0; i < args.reload_iters; ++i) {
+      if ((i % args.reload_every) == 0) {
+        const auto rr =
+            server_ctx->ReloadCertificates(CertPath("test_cert.pem"), CertPath("test_key.pem"));
+        if (!rr.ok()) {
+          reload_ok = false;
+        } else {
+          ++reloads;
+        }
+        if (!echo_once()) {
+          reload_ok = false;
+        } else {
+          ++echoes_ok;
+        }
+      }
+      bool cr = false;
+      bool sr = false;
+      if (RunHandshakeOnce(loop, server_ctx, client_ctx, &cr, &sr)) {
+        ++ok_count;
+      } else {
+        reload_ok = false;
+      }
+    }
+    const double elapsed =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    reload_count = reloads;
+    reload_echoes_ok = echoes_ok;
+    reload_per_sec = elapsed > 0 ? static_cast<double>(ok_count) / elapsed : 0.0;
+    reload_avg_ms = elapsed * 1e3 / static_cast<double>(args.reload_iters);
+    if (ok_count != args.reload_iters || echoes_ok != reloads) {
+      reload_ok = false;
+    }
+    std::printf(
+        "bench_tls: [reload] ok=%d/%d reloads=%d echo_ok=%d/%d avg_ms=%.3f handshakes/s=%.0f\n",
+        ok_count, args.reload_iters, reloads, echoes_ok, reloads, reload_avg_ms, reload_per_sec);
   }
 
   // ---- 回显吞吐 ----
@@ -434,10 +551,15 @@ int main(int argc, char** argv) {
         << "  \"resumed_count\": " << resumed_count << ",\n"
         << "  \"resume_avg_ms\": " << resume_avg_ms << ",\n"
         << "  \"resumed_handshakes_per_sec\": " << resumed_per_sec << ",\n"
+        << "  \"reload_ok\": " << (reload_ok ? "true" : "false") << ",\n"
+        << "  \"reloads\": " << reload_count << ",\n"
+        << "  \"reload_echoes_ok\": " << reload_echoes_ok << ",\n"
+        << "  \"reload_avg_ms\": " << reload_avg_ms << ",\n"
+        << "  \"reload_handshakes_per_sec\": " << reload_per_sec << ",\n"
         << "  \"frame_size\": " << args.frame_size << ",\n"
         << "  \"msgs_per_sec\": " << msgs_per_sec << ",\n"
         << "  \"mb_per_sec\": " << mb_per_sec << "\n"
         << "}\n";
   }
-  return (hs_ok && resume_ok) ? 0 : 2;
+  return (hs_ok && resume_ok && reload_ok) ? 0 : 2;
 }

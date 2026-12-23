@@ -2,6 +2,7 @@
 
 ## 发布收尾（2026-12-23，1.0.0 候选）
 
+- **TLS 证书热加载基准**：`bench_tls` 新增 `--mode reload`（`--reload-iters` / `--reload-every`，`--mode all` 默认包含）——保持一条长连接，周期调用 `TlsContext::ReloadCertificates` 同时测量新连接握手并验证存量连接加密回显不中断；实测 300/300 新连接握手成功、12/12 重载后存量回显成功，热加载期间握手速率与普通全新握手同量级（≈-20%，WSL 噪声）；JSON 新增 `reload_ok/reloads/reload_echoes_ok/reload_avg_ms/reload_handshakes_per_sec`；性能文档与 T230 记录同步
 - **GitHub 远端 CI 首次实跑与修复（T005）**：仓库推送至 https://github.com/colabory/netio 并触发 `ci` 工作流——首轮 lint/docs/tsan 通过，其余失败项修复：Clang `-Werror` 下 `timer_contract.h` 未使用变量与 `async_reply_test.cc` 符号转换告警；`netio_dynamic_plugin_test` 补 `add_dependencies`（仅构建测试目标时同时产出插件 .so）；工作流固定 `ubuntu-24.04` 与 `actions/checkout@v5`；`abi_check.py` 过滤 `{lambda` 闭包与 `typeinfo name` 编译器相关符号（基线 785→696）避免跨工具链误报；build-test 增加 ctest 失败注解（`::error::`）便于诊断
 - **CI 全绿（T005 完成）**：run [51335428838](https://github.com/colabory/netio/actions/runs/51335428838)（commit c07b363）与 run [51336352043](https://github.com/colabory/netio/actions/runs/51336352043)（commit 38a28be）均 7/7 jobs 通过（lint、build-test g++/clang++、optional-builds TLS+ZLIB+动态插件、tsan、docs、bench 含 ABI）；`nightly.yml` 按 T102 更新为每目标 10 分钟 fuzz + 语料 artifact 归档
 - **CI 第二轮修复**：`unit.hot_path_alloc` 补全全局 `operator new/delete` 家族（nothrow / aligned / 数组重载），修复 GoogleTest 1.14（Ubuntu 包）下 `alloc-dealloc-mismatch`；工作流测试依赖改装系统 `googletest`（避免 FetchContent 克隆）；`bench` 的基线比较改为 advisory 警告（共享 runner 噪声）

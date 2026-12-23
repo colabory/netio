@@ -84,6 +84,7 @@ Connection 级慢读者（回环 TCP，对端不读；每次尝试发送 4096 ×
 |---|---|---|
 | 握手（全新） | **981 handshakes/s · avg 1.02 ms**（300/300 成功） | 单线程 EventLoop 上回环建连 + 全握手 + 拆连；含 TCP connect/accept 开销；客户端上下文显式 `enable_session_reuse=false` 保证全新握手 |
 | 握手（会话恢复） | **2,435 handshakes/s · avg 0.41 ms**（300/300 成功且 `reused=300`） | 先预热缓存 NewSessionTicket，再测恢复握手；每次恢复后客户端排空服务端新票据（票据排空不计入手握耗时）；客户端/服务端两侧 `SSL_session_reused` 均校验；**恢复比全新快 ≈2.5×**（含相同 TCP 建连/拆连开销） |
+| 证书热加载 | **300/300 新连接握手成功、12/12 存量连接回显成功**（`--mode reload`：200~300 次握手期间每 25 次调用 `ReloadCertificates` 并对一条全程存活的长连接做加密回显验证；同机对比新连接握手速率 ≈303–359/s vs 普通全新握手 ≈392–447/s，同量级，周期性重载开销 ≈-20%） | 验证热加载不中断存量连接、新连接使用新证书上下文且无失败；仅重载同一有效证书文件（无失败回滚路径重压）；WSL 测量噪声较大，数值为同机连续运行区间 |
 | 回显吞吐 | **232,520 msg/s · 14.19 MB/s** | 同一 EventLoop 内客户端/服务端两条 `Connection + TlsTransport`，64B 帧、16 帧窗口；拓扑为单线程镜像回环，与 `bench_echo`（多线程服务端 + 独立客户端线程）不可直接横比；单连接明文参照见 `bench_echo` 单连接 79.6k msg/s（不同拓扑，仅作量级参照） |
 
 ### 10 万连接长时 soak（T095，`bench_soak`，2026-12-23）
@@ -211,7 +212,7 @@ cmake --build build/tls --target bench_tls
 - **WriteQueue 块复用**：已消费块进入有界回收缓存（单块 ≤16KiB、每队列 ≤64KiB / 64 块、`Clear()` 释放）；语义与背压行为不变。`depth()`/`PeekIov`/`Consume` 全部经 `unit.write_queue` 11+ 用例覆盖（含压缩路径与超大块不缓存）。
 - **定时器（T022）**：`TimerScheduler`（最小堆，EventLoop 默认）与 `TimerWheel`（5×64 分层时间轮 + 最小堆兜底）同接口/同契约；100k 规模 wheel 插入快约 2.2×、总吞吐 +22.5%，弹出相近；EventLoop 默认保持最小堆（零回归），`TimerWheel` 可按需替换。
 - **io_uring（T091）**：已实现就绪复用 `IoUringPoller` 并实测对比（见上表）；仅就绪通知（无原生 SQE 读写/多 shot poll），未接入 `NetServer` 配置项/`EventLoopGroup` 自动选择；非 Linux 构建返回 `kUnsupported`。
-- **TLS 会话复用/热加载（T230）**：功能已实现并有单测（`unit.tls_transport` 13 用例，含连续 3 次恢复 `SessionReuseRepeatedConnections`）与 `bench_tls --mode resume` 恢复握手基准（2,435/s，全握手 2.5×）；热加载对存量连接的影响由单测覆盖、未做吞吐基准。
+- **TLS 会话复用/热加载（T230）**：功能已实现并有单测（`unit.tls_transport` 13 用例，含连续 3 次恢复 `SessionReuseRepeatedConnections`）；`bench_tls --mode resume` 恢复握手基准（2,435/s，全握手 2.5×）；`bench_tls --mode reload` 热加载基准（周期性 `ReloadCertificates` 下新连接握手 300/300 成功、存量长连接回显 12/12 成功，握手速率同量级 ≈-20%）。
 - **未测**：协程适配层吞吐、长时 soak 曲线（T095）、连接分片/CPU 亲和性收益（T090）、HTTP 应用级 `HttpClient` 重试/重定向吞吐。
 
 ## 已知优化候选（按收益/风险排序）

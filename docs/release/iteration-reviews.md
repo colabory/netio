@@ -147,3 +147,9 @@
   5. bench 比较在共享 runner 噪声下失败 → 改为 advisory 警告；CI 安装系统 `googletest` 避免 FetchContent；ctest 失败输出 `::error::` 注解便于公开检索。
 - 二轮 run 51335428838（c07b363）：**7/7 jobs 全绿**（lint / build-test g++ / build-test clang++ / optional-builds / tsan / docs / bench+ABI）。
 - 进度 111/112（99.1%）；T102 nightly 已配置每目标 10 分钟 fuzz + 语料 artifact，待首次 cron（03:17 UTC）或手动触发确认。
+
+## TLS 证书热加载基准补充（2026-12-23）
+
+- `bench_tls` 新增 `--mode reload`（200–300 次新连接握手期间每 25 次调用 `TlsContext::ReloadCertificates`，同时维护一条全程存活的长连接并做加密回显验证）；
+- 结果（Release，WSL）：新连接握手 300/300 成功，12/12 次重载后存量长连接回显成功；重载期间握手速率 303–359/s vs 同机普通全新握手 392–447/s（同量级，周期重载+回显开销 ≈-20%）；
+- 边界：仅重载同一有效证书文件（未压测失败回滚路径的热路径）；WSL 运行噪声较大，数值按区间记录；更新性能文档 T230/README/CHANGELOG。
